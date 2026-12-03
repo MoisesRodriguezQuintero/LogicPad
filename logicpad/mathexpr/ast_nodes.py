@@ -44,7 +44,7 @@ class UnaryMinus(Node):
 
 @dataclass(frozen=True)
 class BinOp(Node):
-    """Operación aritmética binaria. ``op`` es uno de ``+ - * / ^``."""
+    """Operación aritmética binaria. ``op`` es uno de ``+ - * / ^ mod``."""
 
     op: str
     left: Node
@@ -58,6 +58,23 @@ class Compare(Node):
     op: str
     left: Node
     right: Node
+
+
+@dataclass(frozen=True)
+class Divides(Node):
+    """``left ∣ right``: ``left`` divide a ``right``."""
+
+    left: Node
+    right: Node
+
+
+@dataclass(frozen=True)
+class Congruent(Node):
+    """``left ≡ right (mod modulus)``."""
+
+    left: Node
+    right: Node
+    modulus: Node
 
 
 @dataclass(frozen=True)

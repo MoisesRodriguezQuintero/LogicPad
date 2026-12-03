@@ -15,6 +15,7 @@ from .tokens import MULTI_CHAR_OPERATORS, SINGLE_CHAR_TOKENS, Token, TokenType
 _IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
 _IDENT_CONT = _IDENT_START | set("0123456789")
 _DIGITS = set("0123456789")
+_SUPERSCRIPTS = {"²": "2", "³": "3"}
 
 
 class MathLexerError(Exception):
@@ -44,6 +45,12 @@ def tokenize(text: str) -> list[Token]:
         ch = text[i]
 
         if ch.isspace():
+            i += 1
+            continue
+
+        if ch in _SUPERSCRIPTS:  # x² == x^2
+            tokens.append(Token(TokenType.CARET, "^", i))
+            tokens.append(Token(TokenType.NUMBER, _SUPERSCRIPTS[ch], i))
             i += 1
             continue
 

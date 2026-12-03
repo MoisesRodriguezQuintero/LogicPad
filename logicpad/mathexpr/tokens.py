@@ -63,6 +63,8 @@ class TokenType(Enum):
     IMPLIES = auto()
     IFF = auto()
     MAPSTO = auto()
+    DIVIDES = auto()
+    CONGRUENT = auto()
 
     EOF = auto()
 
@@ -81,6 +83,7 @@ class Token:
 
 # Operadores ASCII de más de un carácter, de más largo a más corto.
 MULTI_CHAR_OPERATORS: list[tuple[str, TokenType]] = [
+    ("<=>", TokenType.IFF),
     ("<->", TokenType.IFF),
     ("<=", TokenType.LE),
     (">=", TokenType.GE),
@@ -117,6 +120,13 @@ SINGLE_CHAR_TOKENS: dict[str, TokenType] = {
     "→": TokenType.IMPLIES,
     "↔": TokenType.IFF,
     "↦": TokenType.MAPSTO,
+    "⇔": TokenType.IFF,
+    "⇒": TokenType.IMPLIES,
+    "∣": TokenType.DIVIDES,
+    "≡": TokenType.CONGRUENT,
+    "·": TokenType.STAR,
+    "⋅": TokenType.STAR,
+    "−": TokenType.MINUS,
     "∈": TokenType.IN,
     "∉": TokenType.NOTIN,
     "⊂": TokenType.SUBSET,

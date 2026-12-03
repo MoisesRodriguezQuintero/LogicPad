@@ -79,11 +79,31 @@ class MathParserError(Exception):
         return f"Error de sintaxis en la columna {self.position + 1}: {self.message}{pointer}"
 
 
+def _split_double_pipes(tokens: list[Token]) -> list[Token]:
+    """En modo fórmula (valor absoluto con barras) ``||`` no es una
+    disyunción sino dos barras seguidas, como en ``||x| - 1|``."""
+
+    result: list[Token] = []
+    for tok in tokens:
+        if tok.type is TokenType.OR and tok.text == "||":
+            result.append(Token(TokenType.PIPE, "|", tok.position))
+            result.append(Token(TokenType.PIPE, "|", tok.position + 1))
+        else:
+            result.append(tok)
+    return result
+
+
 class Parser:
-    def __init__(self, tokens: list[Token], source_text: str = ""):
-        self._tokens = tokens
+    def __init__(self, tokens: list[Token], source_text: str = "", abs_bars: bool = False):
+        """``abs_bars=True`` interpreta ``|expr|`` como valor absoluto (modo
+        fórmulas de relaciones y funciones). En ese modo la disyunción
+        debe escribirse con ``∨`` (``||`` serían dos barras)."""
+
+        self._tokens = _split_double_pipes(tokens) if abs_bars else tokens
         self._pos = 0
         self._source = source_text
+        self._abs_bars = abs_bars
+        self._stop_at_mod = 0
 
     @property
     def _current(self) -> Token:
@@ -263,6 +283,19 @@ class Parser:
             right = self._parse_set_union()
             return ast.Compare(op, left, right)
 
+        if self._current.type is TokenType.DIVIDES:
+            self._advance()
+            return ast.Divides(left, self._parse_set_union())
+
+        if self._current.type is TokenType.CONGRUENT:
+            self._advance()
+            self._stop_at_mod += 1
+            try:
+                right = self._parse_set_union()
+            finally:
+                self._stop_at_mod -= 1
+            return ast.Congruent(left, right, self._parse_modulus())
+
         if self._current.type in _SET_MEMBERSHIP_TOKENS:
             op = _SET_MEMBERSHIP_TOKENS[self._current.type]
             self._advance()
@@ -276,6 +309,24 @@ class Parser:
             return ast.SetRelation(op, left, right)
 
         return left
+
+    def _is_mod_word(self, offset: int = 0) -> bool:
+        tok = self._peek(offset)
+        return tok.type is TokenType.IDENT and tok.text.lower() == "mod"
+
+    def _parse_modulus(self) -> ast.Node:
+        """Parte ``(mod m)`` o ``mod m`` de una congruencia."""
+
+        if self._check(TokenType.LPAREN) and self._is_mod_word(1):
+            self._advance()
+            self._advance()
+            modulus = self._parse_arithmetic()
+            self._expect(TokenType.RPAREN, "un paréntesis de cierre ')'")
+            return modulus
+        if self._is_mod_word():
+            self._advance()
+            return self._parse_arithmetic()
+        raise self._error("se esperaba '(mod m)' después de la congruencia")
 
     def _parse_set_union(self) -> ast.Node:
         left = self._parse_arithmetic()
@@ -296,28 +347,44 @@ class Parser:
         return left
 
     def _parse_term(self) -> ast.Node:
-        left = self._parse_power()
-        while self._check(TokenType.STAR, TokenType.SLASH):
-            op = "*" if self._current.type is TokenType.STAR else "/"
-            self._advance()
-            right = self._parse_power()
-            left = ast.BinOp(op, left, right)
-        return left
-
-    def _parse_power(self) -> ast.Node:
-        base = self._parse_unary()
-        if self._check(TokenType.CARET):
-            self._advance()
-            exponent = self._parse_power()  # asociativo por la derecha
-            return ast.BinOp("^", base, exponent)
-        return base
+        left = self._parse_unary()
+        last = left
+        while True:
+            if self._check(TokenType.STAR, TokenType.SLASH):
+                op = "*" if self._current.type is TokenType.STAR else "/"
+                self._advance()
+                last = self._parse_unary()
+                left = ast.BinOp(op, left, last)
+            elif self._is_mod_word() and self._stop_at_mod == 0:
+                self._advance()
+                last = self._parse_unary()
+                left = ast.BinOp("mod", left, last)
+            elif (
+                isinstance(last, ast.Number)
+                and self._check(TokenType.IDENT, TokenType.LPAREN)
+                and not self._is_mod_word()
+                and not (self._check(TokenType.LPAREN) and self._is_mod_word(1))
+            ):
+                # Multiplicación implícita tras un número literal: 2x, 3(x+1).
+                last = self._parse_unary()
+                left = ast.BinOp("*", left, last)
+            else:
+                return left
 
     def _parse_unary(self) -> ast.Node:
+        # El signo menos liga MENOS que la potencia: -x^2 es -(x^2).
         if self._check(TokenType.MINUS):
             self._advance()
-            operand = self._parse_unary()
-            return ast.UnaryMinus(operand)
-        return self._parse_primary()
+            return ast.UnaryMinus(self._parse_unary())
+        return self._parse_power()
+
+    def _parse_power(self) -> ast.Node:
+        base = self._parse_primary()
+        if self._check(TokenType.CARET):
+            self._advance()
+            exponent = self._parse_unary()  # asociativo por la derecha; admite 2^-1
+            return ast.BinOp("^", base, exponent)
+        return base
 
     def _parse_primary(self) -> ast.Node:
         tok = self._current
@@ -332,16 +399,26 @@ class Parser:
 
         if tok.type is TokenType.IDENT:
             self._advance()
-            if self._check(TokenType.LPAREN):
+            if self._check(TokenType.LPAREN) and not self._is_mod_word(1):  # «b (mod m)» no es una llamada
                 self._advance()
                 args = self._parse_arglist()
                 self._expect(TokenType.RPAREN, "un paréntesis de cierre ')'")
                 return ast.FunctionCall(name=tok.text, args=tuple(args))
             return ast.Var(tok.text)
 
+        if tok.type is TokenType.PIPE and self._abs_bars:
+            self._advance()
+            saved, self._stop_at_mod = self._stop_at_mod, 0
+            inner = self._parse_expression()
+            self._stop_at_mod = saved
+            self._expect(TokenType.PIPE, "la barra '|' de cierre del valor absoluto")
+            return ast.FunctionCall("abs", (inner,))
+
         if tok.type is TokenType.LPAREN:
             self._advance()
+            saved, self._stop_at_mod = self._stop_at_mod, 0
             inner = self._parse_expression()
+            self._stop_at_mod = saved
             self._expect(TokenType.RPAREN, "un paréntesis de cierre ')'")
             return inner
 
@@ -390,20 +467,20 @@ class Parser:
         return ast.SetLiteral(tuple(elements))
 
 
-def parse(text: str) -> ast.Node:
+def parse(text: str, abs_bars: bool = False) -> ast.Node:
     """Analiza una línea completa (definición, asignación o expresión)."""
 
     tokens = tokenize(text)
-    return Parser(tokens, source_text=text).parse_statement()
+    return Parser(tokens, source_text=text, abs_bars=abs_bars).parse_statement()
 
 
-def parse_expression_only(text: str) -> ast.Node:
+def parse_expression_only(text: str, abs_bars: bool = False) -> ast.Node:
     """Analiza ``text`` forzando que sea una expresión (nunca una
     definición ni una asignación). Útil para sub-expresiones conocidas
     de antemano, o en tests."""
 
     tokens = tokenize(text)
-    parser = Parser(tokens, source_text=text)
+    parser = Parser(tokens, source_text=text, abs_bars=abs_bars)
     node = parser._parse_expression()  # noqa: SLF001 (uso interno intencionado)
     if not parser._check(TokenType.EOF):  # noqa: SLF001
         raise parser._error("token inesperado")  # noqa: SLF001

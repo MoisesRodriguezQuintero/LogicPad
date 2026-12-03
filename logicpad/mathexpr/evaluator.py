@@ -46,6 +46,13 @@ def _require_number(value: Any, context: str) -> int | float:
     return value
 
 
+def _require_int(value: Any, context: str) -> int:
+    value = _require_number(value, context)
+    if isinstance(value, float) and not value.is_integer():
+        raise MathEvaluationError(f"{context} se esperaba un número entero, no {value}.")
+    return int(value)
+
+
 def _require_bool(value: Any, context: str) -> bool:
     if not isinstance(value, bool):
         raise MathEvaluationError(
@@ -94,6 +101,19 @@ def evaluate(node: ast.Node, env: Environment) -> Any:
 
     if isinstance(node, ast.Compare):
         return _evaluate_compare(node, env)
+
+    if isinstance(node, ast.Divides):
+        left = _require_int(evaluate(node.left, env), "en 'a ∣ b':")
+        right = _require_int(evaluate(node.right, env), "en 'a ∣ b':")
+        return right == 0 if left == 0 else right % left == 0
+
+    if isinstance(node, ast.Congruent):
+        a = _require_int(evaluate(node.left, env), "en 'a ≡ b (mod m)':")
+        b = _require_int(evaluate(node.right, env), "en 'a ≡ b (mod m)':")
+        m = _require_int(evaluate(node.modulus, env), "en 'a ≡ b (mod m)':")
+        if m == 0:
+            raise MathEvaluationError("El módulo de una congruencia no puede ser 0.")
+        return (a - b) % m == 0
 
     if isinstance(node, ast.LogicalNot):
         operand = _require_bool(evaluate(node.operand, env), "en '¬...':")
@@ -163,6 +183,11 @@ def _evaluate_binop(node: ast.BinOp, env: Environment) -> int | float:
             raise MathEvaluationError("División por cero.")
         result = left / right
         return int(result) if isinstance(left, int) and isinstance(right, int) and left % right == 0 else result
+    if node.op == "mod":
+        a, m = _require_int(left, "en 'a mod m':"), _require_int(right, "en 'a mod m':")
+        if m == 0:
+            raise MathEvaluationError("División por cero en 'a mod m'.")
+        return a % m
     if node.op == "^":
         # Salvaguarda frente a potencias de enteros gigantes (p. ej. 9^9^9),
         # que dejarían la aplicación calculando "para siempre": se estima el
@@ -262,6 +287,8 @@ def _evaluate_set_comprehension(node: ast.SetComprehension, env: Environment) ->
 
 def _evaluate_function_call(node: ast.FunctionCall, env: Environment) -> Any:
     func = env.functions.get(node.name)
+    if func is None and node.name == "abs" and len(node.args) == 1:
+        return abs(_require_number(evaluate(node.args[0], env), "en abs(...):"))
     if func is None:
         raise MathEvaluationError(
             f"La función '{node.name}' no está definida. Defínela primero, por ejemplo "
