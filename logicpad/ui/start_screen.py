@@ -27,6 +27,9 @@ class StartScreen(QWidget):
     calculator_requested = Signal()
     proof_pad_requested = Signal()
     sets_requested = Signal()
+    functions_requested = Signal()
+    relations_requested = Signal()
+    graphs_requested = Signal()
     exit_requested = Signal()
 
     def __init__(self, parent=None):
@@ -64,9 +67,20 @@ class StartScreen(QWidget):
         self.sets_btn = _make_option_button(
             "4. Conjuntos", "Diagramas de Venn y cálculo de conjuntos"
         )
+        self.functions_btn = _make_option_button(
+            "5. Funciones", "Evaluación, composición, inyectividad y sobreyectividad"
+        )
+        self.relations_btn = _make_option_button(
+            "6. Relaciones", "Propiedades, equivalencias, clases y órdenes de relaciones binarias"
+        )
+        self.graphs_btn = _make_option_button(
+            "7. Grafos", "Dibujar o escribir grafos: recorridos, caminos, árboles, coloración, planaridad…"
+        )
         self.exit_btn = _make_option_button("Salir", "Cerrar la aplicación", primary=False)
 
-        for btn in (self.editor_btn, self.calculator_btn, self.proof_pad_btn, self.sets_btn):
+        for btn in (
+            self.editor_btn, self.calculator_btn, self.proof_pad_btn, self.sets_btn, self.functions_btn, self.relations_btn, self.graphs_btn,
+        ):
             layout.addWidget(btn)
 
         layout.addSpacing(20)
@@ -77,4 +91,7 @@ class StartScreen(QWidget):
         self.calculator_btn.clicked.connect(self.calculator_requested)
         self.proof_pad_btn.clicked.connect(self.proof_pad_requested)
         self.sets_btn.clicked.connect(self.sets_requested)
+        self.functions_btn.clicked.connect(self.functions_requested)
+        self.relations_btn.clicked.connect(self.relations_requested)
+        self.graphs_btn.clicked.connect(self.graphs_requested)
         self.exit_btn.clicked.connect(self.exit_requested)

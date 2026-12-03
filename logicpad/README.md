@@ -45,7 +45,7 @@ python3 main.py
 
 Se abrirá la ventana principal de LogicPad con la pantalla de
 selección de modo (Editor / Calculadora lógica / LogicPad / Conjuntos /
-Funciones / Relaciones).
+Funciones / Relaciones / Grafos).
 
 ### 1.4. Windows
 
@@ -60,8 +60,10 @@ python main.py
 ```
 
 El proyecto no usa nada específico de Linux. Las dependencias son
-**PySide6** y **SymPy** (esta última, para factorizar, resolver ecuaciones
-y calcular rangos de funciones en los modos Funciones y Relaciones);
+**PySide6**, **SymPy** (para factorizar, resolver ecuaciones y calcular rangos
+de funciones en los modos Funciones y Relaciones) y **NetworkX** (solo para
+decidir la planaridad de un grafo y obtener el subgrafo de Kuratowski que la
+certifica; el resto de la teoría de grafos está implementado en el propio proyecto);
 todo funciona **sin conexión** una vez instaladas. El entorno virtual
 (`.venv`) no forma parte de la entrega: créalo en cada equipo.
 
@@ -98,6 +100,7 @@ logicpad/
 │   ├── set_algebra_tab.py    # Álgebra de conjuntos con elementos y demostraciones
 │   ├── functions_tab.py      # Modo Funciones
 │   ├── relations_tab.py      # Modo Relaciones (+ relation_graph.py: grafo dirigido)
+│   ├── graphs_tab.py         # Modo Grafos (+ graph_canvas.py: editor de grafos con el ratón)
 │   ├── discrete_common.py    # Cálculo en segundo hilo y vista de resultados
 │   ├── venn_view.py          # Diagrama de Venn (QGraphicsView/QGraphicsScene)
 │   └── widgets.py            # Widgets Qt reutilizables (LogicLineEdit, SymbolPickerButton)
@@ -138,6 +141,11 @@ logicpad/
 │   ├── setproofs.py           # Demostraciones: leyes, elementos arbitrarios, tabla de pertenencia
 │   ├── setalgebra.py          # Sesión: cálculo paso a paso y demostración de igualdades
 │   ├── functions.py           # Funciones: evaluación, composición, inyectiva/sobreyectiva
+│   ├── graphs.py              # Grafo (multigrafos, bucles, dirigidos, ponderados) y entrada por texto
+│   ├── graph_basic.py         # Grados, matrices, conexión, bipartito, BFS/DFS, caminos mínimos, topológico
+│   ├── graph_advanced.py      # Euler, Hamilton, árboles/Prüfer/Kruskal/Prim, coloración, planaridad,
+│   │                          #   emparejamientos, isomorfismo
+│   ├── graph_api.py           # Lista de análisis y despachador para la interfaz
 │   ├── relations_finite.py    # Relaciones finitas: propiedades, equivalencia, clases, órdenes
 │   ├── relations_formula.py   # Relaciones por fórmula (SymPy): propiedades, clases, divisibilidad, ≡
 │   ├── exact.py / symbolic.py # Evaluación exacta (fracciones) y puente seguro AST → SymPy
@@ -168,7 +176,9 @@ logicpad/
     │                          #   fuerza bruta), análisis de ambos modos y geometría
     ├── test_sets_tab_gui.py   # Interfaz del diagrama de Venn (en modo sin pantalla)
     ├── test_discrete_*.py     # Valores, conjuntos y demostraciones, funciones, relaciones (finitas
-    │                          #   y por fórmula) e interfaz de los tres modos nuevos
+    │                          #   y por fórmula), teoría de grafos (contrastada con fuerza bruta)
+    ├── test_graphs_gui.py     # Modo Grafos: texto ⇄ dibujo, ratón, análisis (sin pantalla)
+    ├── test_discrete_gui.py   # Interfaz de Conjuntos (álgebra), Funciones y Relaciones
     └── test_mathexpr_discrete_syntax.py  # |x|, ∣, ≡ (mod m), mod, x², 2x y la precedencia de -x^2
 ```
 
@@ -623,6 +633,58 @@ condición): se construye un contraejemplo con funciones concretas.
 
 ---
 
+## 4g. Teoría de grafos (modo «Grafos»)
+
+**Tipos de grafo**: no dirigidos, **dirigidos**, **ponderados** y **multigrafos** (aristas
+paralelas y bucles). Cada arista tiene identidad propia, así que dos aristas paralelas
+son aristas distintas.
+
+### Introducir el grafo (texto y dibujo, sincronizados)
+
+* **Texto**: `a-b, b-c, c-a` · cadenas `a-b-c-d` · dirigidas `a->b` (marca «Dirigido») ·
+  pesos `a-b:3` · bucle `a-a` · repetir una arista crea una paralela · `V = {a, b, c, d}`
+  declara vértices (los aislados también se pueden escribir sueltos). Los errores se
+  explican (p. ej. «a->b es una arista dirigida: marca Dirigido»).
+* **Ratón**: botones **Mover** (arrastrar vértices), **Vértice** (clic en vacío), **Arista**
+  (clic en un vértice y luego en otro; en el mismo, un bucle) y **Borrar**. Doble clic en un
+  vértice lo renombra y en una arista edita su peso. Las paralelas se dibujan curvadas y los
+  dirigidos con flechas. Cada cambio con el ratón reescribe el texto y viceversa. Hay
+  «En círculo» y «Distribuir» (resortes) para colocar los vértices.
+* Ejemplos para estudiar: C₅, K₅, K₃,₃, Petersen, un árbol, una red ponderada, los puentes de
+  Königsberg (multigrafo), un multigrafo con bucle y tres grafos dirigidos.
+
+### Análisis (cada uno con su traza paso a paso y resaltado en el dibujo)
+
+| Tema | Qué calcula y qué certifica |
+|---|---|
+| **Básicos** | Grados y lema del apretón de manos (bucle = 2; dirigidos: d⁺ y d⁻) · matrices de adyacencia, incidencia y pesos, lista de adyacencia, A² (nº de caminos de longitud 2) · componentes conexas, **puentes y puntos de corte** (Tarjan), componentes fuertemente conexas · **¿bipartito?** (con un **ciclo impar** como certificado) · **isomorfismo** (invariantes; si coinciden, la biyección comprobada arista a arista o búsqueda exhaustiva) |
+| **Recorridos** | BFS y DFS con colas/pila, distancias, tiempos d/f y clasificación de aristas · **Dijkstra** (y **Bellman–Ford** con pesos negativos, que detecta ciclos negativos) · **Euler** (teorema de Euler + el recorrido construido con Hierholzer, o los vértices de grado impar que lo impiden) · **Hamilton** (Dirac/Ore, certificados de no existencia: grado < 2, punto de corte, bipartito desequilibrado, o búsqueda exhaustiva) · orden topológico / ciclo dirigido |
+| **Árboles** | ¿árbol o bosque? (ciclo como certificado) · **código de Prüfer** (con decodificación de comprobación) · **Kruskal** y **Prim** con la tabla de decisiones · nº de **árboles recubridores** (teorema de Kirchhoff; K_n da nⁿ⁻²) |
+| **Coloración y más** | Coloración y **número cromático** (Welsh–Powell, cota por clique y búsqueda exhaustiva) · **planaridad** (cotas de Euler y, si no es planar, el **subgrafo de Kuratowski** en rojo; si lo es, la fórmula de Euler n − m + f = 1 + c comprobada y un dibujo **sin cruces** que se aplica con un botón) · **emparejamiento máximo** (bipartito: caminos de aumento + certificado de **König** y de **Hall**; general: exacto hasta 20 vértices) |
+
+Las preguntas de sí/no se contestan siempre con un **certificado comprobable**, igual que en
+relaciones: *demostrado* (se muestra el recorrido, la coloración, la biyección...), *refutado*
+(el ciclo impar, los vértices de grado impar, el subgrafo de Kuratowski...) o *inconcluso*
+cuando una búsqueda exhaustiva alcanza su límite (400 000 nodos): nunca se inventa un «no».
+
+Convenios: el grado cuenta cada bucle 2 veces; en la matriz de adyacencia cada bucle cuenta
+1 en la diagonal (si tu asignatura lo cuenta 2, se duplica); en la matriz de incidencia
+dirigida el origen es −1 y el destino +1. En coloración, planaridad y emparejamientos se
+ignoran la dirección, los bucles y las aristas paralelas. Los cálculos se hacen en segundo
+hilo y el grafo se limita a 300 vértices.
+
+### Limitaciones conocidas
+* Sin flujos máximos, conectividad de orden k, grafos de intervalos ni diagramas de Hasse.
+* El isomorfismo compara solo la estructura (no los pesos). Hamilton, coloración e
+  isomorfismo tienen un límite de búsqueda; el emparejamiento en grafos no bipartitos
+  se limita a 20 vértices y el recuento de árboles recubridores a 40.
+* Emparejamientos: solo de cardinal máximo (no de peso máximo ni el problema de asignación).
+* Sin deshacer en el editor visual (el cuadro de texto sirve de respaldo) ni exportación del
+  dibujo a imagen.
+* El modo Grafos todavía no existe en la versión de Android.
+
+---
+
 ## 5. Precedencia y asociatividad de operadores
 
 De mayor a menor prioridad de "unión":
@@ -710,6 +772,10 @@ Evaluación, composición e inyectividad/sobreyectividad (sección 4e).
 ### 6.6. Relaciones
 
 Relaciones finitas y por fórmula, equivalencias, clases y órdenes (sección 4f).
+
+### 6.7. Grafos
+
+Editor visual y por texto, y los análisis de teoría de grafos (sección 4g).
 
 ---
 
@@ -829,8 +895,8 @@ reescribir lo existente:
   escritura rápida los recogen automáticamente.
 * Ejercicios interactivos de conjuntos; ampliar el motor `mathexpr/` con lo
   listado como pendiente en la sección 4b.
-* Matemática Discreta: llevar los modos Funciones, Relaciones y el álgebra de
-  conjuntos a Android; relaciones entre funciones con dominio ℚ; clausuras
+* Matemática Discreta: llevar los modos Funciones, Relaciones, Grafos y el álgebra de
+  conjuntos a Android; flujos máximos, conectividad k y diagramas de Hasse; relaciones entre funciones con dominio ℚ; clausuras
   (reflexiva, simétrica, transitiva) y diagramas de Hasse.
 * Modo «Conjuntos»: desigualdades en las condiciones (`|A ∩ B| ≥ 2`), más de 3
   conjuntos con otra representación visual, exportar el diagrama como imagen,

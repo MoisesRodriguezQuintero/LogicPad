@@ -13,7 +13,10 @@ from PySide6.QtWidgets import QMainWindow, QMessageBox, QStackedWidget
 from ui.calculator import CalculatorWidget
 from ui.editor import EditorWidget
 from ui.proof_pad import ProofPadWidget
-from ui.sets_tab import SetsWidget
+from ui.functions_tab import FunctionsWidget
+from ui.graphs_tab import GraphsWidget
+from ui.relations_tab import RelationsWidget
+from ui.sets_mode import SetsModeWidget
 from ui.start_screen import StartScreen
 from utils.shortcuts import SHORTCUT_HELP
 from utils.symbols import CATEGORY_LABELS, symbols_by_category
@@ -34,13 +37,21 @@ class MainWindow(QMainWindow):
         self.editor_widget = EditorWidget()
         self.calculator_widget = CalculatorWidget()
         self.proof_pad_widget = ProofPadWidget()
-        self.sets_widget = SetsWidget()
+        self.sets_widget = SetsModeWidget()  # Venn + álgebra de conjuntos con demostraciones
+        self.venn_widget = self.sets_widget.venn
+        self.set_algebra_widget = self.sets_widget.algebra
+        self.functions_widget = FunctionsWidget()
+        self.relations_widget = RelationsWidget()
+        self.graphs_widget = GraphsWidget()
 
         self.stack.addWidget(self.start_screen)
         self.stack.addWidget(self.editor_widget)
         self.stack.addWidget(self.calculator_widget)
         self.stack.addWidget(self.proof_pad_widget)
         self.stack.addWidget(self.sets_widget)
+        self.stack.addWidget(self.functions_widget)
+        self.stack.addWidget(self.relations_widget)
+        self.stack.addWidget(self.graphs_widget)
 
         self._build_menu()
         self._connect_signals()
@@ -102,6 +113,18 @@ class MainWindow(QMainWindow):
         sets_action.triggered.connect(self.show_sets)
         view_menu.addAction(sets_action)
 
+        functions_action = QAction("&Funciones", self)
+        functions_action.triggered.connect(self.show_functions)
+        view_menu.addAction(functions_action)
+
+        relations_action = QAction("&Relaciones", self)
+        relations_action.triggered.connect(self.show_relations)
+        view_menu.addAction(relations_action)
+
+        graphs_action = QAction("&Grafos", self)
+        graphs_action.triggered.connect(self.show_graphs)
+        view_menu.addAction(graphs_action)
+
         help_menu = menu_bar.addMenu("A&yuda")
 
         shortcuts_action = QAction("&Atajos de escritura lógica", self)
@@ -117,6 +140,9 @@ class MainWindow(QMainWindow):
         self.start_screen.calculator_requested.connect(self.show_calculator)
         self.start_screen.proof_pad_requested.connect(self.show_proof_pad)
         self.start_screen.sets_requested.connect(self.show_sets)
+        self.start_screen.functions_requested.connect(self.show_functions)
+        self.start_screen.relations_requested.connect(self.show_relations)
+        self.start_screen.graphs_requested.connect(self.show_graphs)
         self.start_screen.exit_requested.connect(self.close)
 
         self.editor_widget.title_changed.connect(self._update_title)
@@ -142,6 +168,18 @@ class MainWindow(QMainWindow):
     def show_sets(self) -> None:
         self.stack.setCurrentWidget(self.sets_widget)
         self.setWindowTitle(f"{APP_TITLE} — Conjuntos")
+
+    def show_functions(self) -> None:
+        self.stack.setCurrentWidget(self.functions_widget)
+        self.setWindowTitle(f"{APP_TITLE} — Funciones")
+
+    def show_graphs(self) -> None:
+        self.stack.setCurrentWidget(self.graphs_widget)
+        self.setWindowTitle(f"{APP_TITLE} — Grafos")
+
+    def show_relations(self) -> None:
+        self.stack.setCurrentWidget(self.relations_widget)
+        self.setWindowTitle(f"{APP_TITLE} — Relaciones")
 
     # -- Acciones de archivo (operan siempre sobre el Editor) ---------
     def _ensure_editor_visible(self) -> None:
